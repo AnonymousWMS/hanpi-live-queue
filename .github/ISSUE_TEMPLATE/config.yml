@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: 报告安全问题（请勿公开披露细节）
-    url: https://gitee.com/AnonymousWMS/hanpi-live-queue/issues
-    about: 本仓库为二创分支，安全问题请先通过本仓库 Gitee Issues 联系维护者，勿公开敏感细节；若涉及上游原版代码，也请同步反馈原作者
+    url: https://github.com/AnonymousWMS/hanpi-live-queue/issues
+    about: 本仓库为二创分支，安全问题请先通过本仓库 GitHub Issues 联系维护者，勿公开敏感细节；若涉及上游原版代码，也请同步反馈原作者

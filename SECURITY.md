@@ -7,7 +7,7 @@
 如果你在本二创分支中发现了任何安全隐患（例如令牌绕过、越权写入、凭据泄露风险等），**请勿在公开 Issue 或评论区直接披露细节或复现载荷**。
 
 请通过以下方式反馈：
-- 通过本仓库 Gitee Issues 联系维护者（<https://gitee.com/AnonymousWMS/hanpi-live-queue/issues>），标题注明「安全问题」，正文先说明影响范围，不要直接贴出可利用载荷或真实凭据。
+- 通过本仓库 GitHub Issues 联系维护者（<https://github.com/AnonymousWMS/hanpi-live-queue/issues>），标题注明「安全问题」，正文先说明影响范围，不要直接贴出可利用载荷或真实凭据。
 - 若漏洞同时存在于上游原版代码中，也请按上游仓库的安全政策反馈给原作者（[上游私密报告通道](https://github.com/Axcxz1/hanpi-live-queue/security/advisories/new)）。
 
 ## 凭据保护与误泄密应急处置（重要）
