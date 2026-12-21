@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OBS 皮肤编辑器</title>
+  <link rel="stylesheet" href="editor.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>OBS 皮肤编辑器</h1>
+      <p class="sub">独立于 hanpi-live-queue · CSS 变量与 OBS 展示页一致 · 本地保存 · 实时预览</p>
+      <p id="autoSyncStatus" class="auto-sync-status">自动同步：检测中…</p>
+    </div>
+    <div class="top-actions">
+      <button id="btnNew" class="primary" type="button">新建皮肤</button>
+      <button id="btnImport" type="button">导入 JSON</button>
+      <input id="fileImport" type="file" accept="application/json,.json" hidden>
+      <button id="btnExport" type="button">导出 JSON</button>
+      <button id="btnCopyCss" type="button">复制 CSS 片段</button>
+      <button id="btnInstall" type="button">安装到排队机</button>
+    </div>
+  </header>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <div class="workspace">
+    <aside class="sidebar">
+      <h2>皮肤列表</h2>
+      <div id="storageInfo" class="storage-info">存储方式：检测中…</div>
+      <div id="skinList" class="skin-list"></div>
+      <div class="sidebar-tip">
+        内置主题只读，修改后点击「另存为自定义皮肤」即可保存为新皮肤。自定义皮肤保存在本地 skins.json，可随时导出 JSON 备份。
+      </div>
+    </aside>
+
+    <section class="editor" aria-label="皮肤参数编辑">
+      <div class="name-row">
+        <label>皮肤名称
+          <input id="skinName" type="text" maxlength="24" placeholder="我的皮肤">
+        </label>
+        <span id="dirtyBadge" class="badge-dirty" hidden>未保存</span>
+        <div class="name-actions">
+          <button id="btnSave" class="primary" type="button">保存</button>
+          <button id="btnDelete" class="danger" type="button" hidden>删除皮肤</button>
+        </div>
+      </div>
+      <div id="controls" class="editor-scroll"></div>
+    </section>
+
+    <section class="preview-pane" aria-label="皮肤实时预览">
+      <div class="preview-toolbar">
+        <div class="seg" id="widthSeg">
+          <button type="button" data-width="380">窄框 380</button>
+          <button type="button" data-width="540" class="active">标准 540</button>
+          <button type="button" data-width="720">宽屏 720</button>
+        </div>
+        <select id="scenarioSelect" aria-label="模拟场景">
+          <option value="normal">模拟：正常排队</option>
+          <option value="mixed">模拟：全身份混合</option>
+          <option value="long">模拟：长队列滚动</option>
+          <option value="hold">模拟：保留区较多</option>
+          <option value="idle">模拟：空闲</option>
+        </select>
+        <select id="backdropSelect" aria-label="预览背景">
+          <option value="checker">棋盘格（透明）</option>
+          <option value="dark">深色背景</option>
+          <option value="light">浅色背景</option>
+        </select>
+      </div>
+
+      <div class="preview-stage" id="previewStage">
+        <div class="preview-frame-wrap backdrop-checker" id="previewFrameWrap">
+          <iframe id="previewFrame" src="preview.html" title="OBS 展示页皮肤预览"></iframe>
+        </div>
+      </div>
+
+      <details class="panel-collapse" id="layoutPanel">
+        <summary>预览布局参数（对应 OBS 展示设置）</summary>
+        <div class="layout-presets-wrap">
+          <span class="hint">一键边框预设（自动协调排版与预览宽度）</span>
+          <div class="layout-presets" id="layoutPresets">
+            <button type="button" data-preset="compact">紧凑窄框（小格子推荐）</button>
+            <button type="button" data-preset="standard">标准竖栏</button>
+            <button type="button" data-preset="large">宽屏大字</button>
+          </div>
+        </div>
+        <div id="layoutControls" class="layout-controls"></div>
+        <p class="hint layout-hint">0 = 停在顶部，只显示可见人数以内的用户，OBS 中其余不可见。布局参数会自动保存到浏览器本地。</p>
+        <p id="speedWarning" class="hint layout-warning" hidden></p>
+      </details>
+
+      <details class="panel-collapse" id="realPanel">
+        <summary>真实队列数据（可选，只读）</summary>
+        <div class="real-controls">
+          <p class="hint">
+            默认使用内置模拟数据。可填写运行中的排队机地址与展示令牌只读拉取快照；若浏览器跨域受限，可打开
+            <code>/api/snapshot?token=...</code> 复制 JSON 粘贴到下方应用。
+          </p>
+          <div class="real-row">
+            <label>服务地址
+              <input id="realBase" type="text" value="http://127.0.0.1:6204" placeholder="http://127.0.0.1:6204">
+            </label>
+            <label>展示令牌
+              <input id="realToken" type="password" placeholder="overlay_token" autocomplete="off">
+            </label>
+            <button id="btnFetchReal" type="button">拉取真实快照</button>
+          </div>
+          <label class="real-json">或粘贴快照 JSON
+            <textarea id="realJson" rows="3" placeholder='{"announcement":"...","serving":null,"main":[...],"hold":[...]}'></textarea>
+          </label>
+          <div class="real-row actions">
+            <button id="btnApplyJson" type="button">应用粘贴的 JSON</button>
+            <button id="btnUseMock" type="button">切回模拟数据</button>
+            <span id="realStatus" class="hint"></span>
+          </div>
+        </div>
+      </details>
+    </section>
+  </div>
+
+  <dialog id="installDialog" class="install-dialog">
+    <div class="install-form">
+      <h3>安装皮肤到排队机</h3>
+      <p class="hint">通过管理接口把当前皮肤安装到运行中的排队机，安装后立即应用到 OBS；同名皮肤会被更新。打开本窗口时会自动握手本机运行中的排队机。</p>
+      <div class="install-auto-row">
+        <span id="installAutoStatus" class="install-auto-status">等待自动握手…</span>
+        <button type="button" id="btnInstallDetect" class="mini">重新检测</button>
+      </div>
+      <label>服务地址
+        <input id="installBase" type="text" value="http://127.0.0.1:6214" placeholder="http://127.0.0.1:6214">
+      </label>
+      <label>管理令牌（admin_token）
+        <input id="installToken" type="password" placeholder="admin_token" autocomplete="off">
+      </label>
+      <p id="installStatus" class="hint"></p>
+      <div class="dialog-actions">
+        <button type="button" id="btnInstallCancel">取消</button>
+        <button type="button" id="btnInstallConfirm" class="primary">安装并应用</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="presets.js"></script>
+  <script src="editor-ui.js"></script>
+  <script src="editor.js"></script>
+</body>
+</html>
