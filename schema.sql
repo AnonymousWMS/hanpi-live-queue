@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS app_state (
     overlay_hold_visible_count INTEGER NOT NULL DEFAULT 4 CHECK (overlay_hold_visible_count BETWEEN 1 AND 50),
     overlay_scroll_speed INTEGER NOT NULL DEFAULT 24 CHECK (overlay_scroll_speed BETWEEN 0 AND 200),
     overlay_theme TEXT NOT NULL DEFAULT 'starlight' CHECK (overlay_theme IN ('starlight', 'glass', 'cyber', 'gold')),
+    overlay_custom_theme_id TEXT NOT NULL DEFAULT '',
     overlay_opacity INTEGER NOT NULL DEFAULT 90 CHECK (overlay_opacity BETWEEN 30 AND 100),
     update_check_enabled INTEGER NOT NULL DEFAULT 1 CHECK (update_check_enabled IN (0, 1)),
     ignored_update_version TEXT NOT NULL DEFAULT '',
@@ -44,6 +45,15 @@ CREATE TABLE IF NOT EXISTS app_state (
     last_time_ms INTEGER NOT NULL DEFAULT 0
 );
 INSERT OR IGNORE INTO app_state (id) VALUES (1);
+
+CREATE TABLE IF NOT EXISTS overlay_themes (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    base_theme TEXT NOT NULL DEFAULT 'starlight',
+    vars_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
 
 CREATE TABLE IF NOT EXISTS queue_entries (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

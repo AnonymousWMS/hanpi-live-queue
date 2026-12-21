@@ -251,6 +251,26 @@
       background: rgba(56, 189, 248, 0.14);
       box-shadow: 0 0 0 1px rgba(147, 229, 255, 0.4);
     }
+    .theme-cell { position: relative; display: flex; min-width: 0; }
+    .theme-cell .theme-chip { flex: 1 1 auto; min-width: 0; width: 100%; }
+    .theme-delete {
+      position: absolute;
+      top: -6px;
+      right: -6px;
+      width: 20px;
+      height: 20px;
+      padding: 0;
+      border-radius: 50%;
+      border: 1px solid rgba(248, 113, 113, 0.55);
+      background: #3b1420;
+      color: #fecaca;
+      font-size: 12px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .theme-delete:hover:not(:disabled) { background: #7f1d1d; color: #fff; }
     .theme-dots { display: inline-flex; gap: 4px; }
     .theme-dots i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
     .theme-label { font-size: 12px; font-weight: 700; color: #f1f5ff; }
@@ -542,19 +562,28 @@
       <details class="panel collapsible">
         <summary>
           <span class="summary-title">OBS 展示布局与皮肤</span>
-          <span class="summary-meta">{{ themeName(s.display.theme) }} · UI {{ s.display.ui_scale ?? 100 }}% · ID {{ s.display.name_font_size ?? s.display.font_size }}px · 透明 {{ s.display.opacity ?? 90 }}%</span>
+          <span class="summary-meta">{{ themeName(s.display.theme_id || s.display.theme) }} · UI {{ s.display.ui_scale ?? 100 }}% · ID {{ s.display.name_font_size ?? s.display.font_size }}px · 透明 {{ s.display.opacity ?? 90 }}%</span>
         </summary>
         <div class="space-top">
           <span class="muted small">展示主题皮肤（点击即刻切换，实时同步 OBS）</span>
           <div class="theme-grid">
-            <button v-for="item in themes" :key="item.id" type="button" class="theme-chip"
-              :class="{ active: displayDraft.overlay_theme === item.id }"
-              :disabled="disabled"
-              @click="selectTheme(item.id)">
-              <span class="theme-dots"><i v-for="c in item.colors" :key="c" :style="{ background: c }"></i></span>
-              <span class="theme-label">{{ item.name }}</span>
-            </button>
+            <div v-for="item in themes" :key="item.id" class="theme-cell">
+              <button type="button" class="theme-chip"
+                :class="{ active: displayDraft.overlay_theme === item.id }"
+                :disabled="disabled"
+                @click="selectTheme(item.id)">
+                <span class="theme-dots"><i v-for="c in item.colors" :key="c" :style="{ background: c }"></i></span>
+                <span class="theme-label">{{ item.name }}</span>
+              </button>
+              <button v-if="item.custom" type="button" class="theme-delete" title="删除自定义皮肤"
+                aria-label="删除自定义皮肤" :disabled="disabled" @click.stop="deleteTheme(item)">×</button>
+            </div>
           </div>
+          <div class="actions space-top">
+            <button type="button" :disabled="disabled" @click="themeFileInput?.click()">安装皮肤 JSON（来自皮肤编辑器）</button>
+            <input ref="themeFileInput" type="file" accept="application/json,.json" hidden @change="onThemeFileChange">
+          </div>
+          <p class="hint">安装后立即应用到 OBS；同名皮肤会更新。皮肤 JSON 由独立的 OBS 皮肤编辑器导出。</p>
         </div>
         <div class="space-top">
           <span class="muted small">一键边框预设（推荐：OBS 浏览器源直接设成你的边框实际宽高，再点下方预设即可协调排版）</span>
@@ -900,13 +929,62 @@
         const { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } = Vue;
         const queue = LiveQueue.useQueue({ httpFallback: true });
         const s = queue.snapshot;
-        const themes = [
+        const builtinThemes = [
           { id: 'starlight', name: '星梦冰蓝', colors: ['#93e5ff', '#fda4af', '#fde68a'] },
           { id: 'glass', name: '雪白毛玻璃', colors: ['#ffffff', '#cbd5e1', '#0284c7'] },
           { id: 'cyber', name: '暗夜赛博', colors: ['#00f0ff', '#ff2e97', '#050812'] },
           { id: 'gold', name: '暖金电竞', colors: ['#fcd34d', '#b45309', '#1e1810'] },
         ];
+        const themes = reactive([...builtinThemes]);
+        const themeFileInput = ref(null);
         const themeName = id => (themes.find(item => item.id === id) || themes[0]).name;
+        async function loadCustomThemes() {
+          try {
+            const result = await LiveQueue.request('/api/admin/themes');
+            const custom = (result.themes || []).map(item => ({
+              id: item.id,
+              name: item.name,
+              colors: (item.colors && item.colors.length) ? item.colors : ['#93e5ff', '#fda4af', '#fde68a'],
+              custom: true,
+            }));
+            themes.splice(0, themes.length, ...builtinThemes, ...custom);
+          } catch (_) { /* 主题列表加载失败不阻塞控制台 */ }
+        }
+        async function installThemeJson(file) {
+          busy.value = true; error.value = ''; notice.value = '';
+          try {
+            const text = await file.text();
+            const data = JSON.parse(text);
+            const vars = data && data.vars && typeof data.vars === 'object' ? data.vars : data;
+            if (!vars || typeof vars !== 'object' || Array.isArray(vars)) throw new Error('皮肤 JSON 缺少 vars');
+            const name = String((data && data.name) || file.name.replace(/\.(skin\.)?json$/i, '') || '自定义皮肤').slice(0, 24);
+            await LiveQueue.request('/api/admin/themes/install', { method: 'POST', body: { name, vars } });
+            await loadCustomThemes();
+            await queue.refresh();
+            notice.value = '皮肤已安装并应用：' + name;
+          } catch (failure) { error.value = failure.message; }
+          finally { busy.value = false; }
+        }
+        function onThemeFileChange(event) {
+          const file = event.target.files && event.target.files[0];
+          if (file) installThemeJson(file);
+          event.target.value = '';
+        }
+        async function deleteTheme(item) {
+          if (!item || !item.custom) return;
+          if (!confirm(`确定删除自定义皮肤「${item.name}」？若正在使用会回退到星梦冰蓝。`)) return;
+          busy.value = true; error.value = ''; notice.value = '';
+          try {
+            await LiveQueue.request('/api/admin/themes/delete', {
+              method: 'POST',
+              body: { theme_id: item.id },
+            });
+            await loadCustomThemes();
+            await queue.refresh();
+            notice.value = '已删除自定义皮肤：' + item.name;
+          } catch (failure) { error.value = failure.message; }
+          finally { busy.value = false; }
+        }
         const dockExpanded = ref(window.innerWidth > 700);
         const busy = ref(false), copying = ref(false), shuttingDown = ref(false), shutDown = ref(false), notice = ref(''), error = ref('');
         const overlayUrl = ref(''), previewUrl = ref(''), showPreview = ref(false), loadingPreview = ref(false), previewScale = ref(0.85), previewWidth = ref(540);
@@ -1307,6 +1385,7 @@
           window.addEventListener('mouseup', onWindowMouseUp);
           loadSetup(true);
           loadUpdateStatus(4);
+          loadCustomThemes();
         });
         onUnmounted(() => {
           updateUnmounted = true;
@@ -1434,7 +1513,7 @@
             overlay_visible_count: value.display.visible_count,
             overlay_hold_visible_count: value.display.hold_visible_count ?? 4,
             overlay_scroll_speed: value.display.scroll_speed,
-            overlay_theme: value.display.theme || 'starlight',
+            overlay_theme: value.display.theme_id || value.display.theme || 'starlight',
             overlay_opacity: value.display.opacity ?? 90,
           });
           if (!announcementDirty.value) {
@@ -1819,7 +1898,7 @@
           finally { copying.value = false; }
         }
         return { s, connected: queue.connected, httpAvailable: queue.httpAvailable, ready: queue.ready, connectionError: queue.error,
-          themes, themeName, adapterStatusClass, adapterStatusText,
+          themes, themeName, themeFileInput, onThemeFileChange, deleteTheme, adapterStatusClass, adapterStatusText,
           actionName: action => ({add:'添加用户',next:'完成并下一位',delete:'删除用户',
             clear_main:'清空主队列',clear_hold:'清空保留队列',clear_manual_order:'取消全部固定顺位',hold:'移入保留',restore:'恢复优先',
             top:'手动置顶',untop:'取消置顶/固定',move:'调整排队名次',note:'修改备注',set_payment:'修改身份金额',accepting:'接收开关',

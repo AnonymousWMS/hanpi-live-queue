@@ -14,6 +14,7 @@ from typing import Literal
 from urllib.parse import urlencode, urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -80,7 +81,7 @@ class ActionBody(BaseModel):
     overlay_visible_count: int | None = Field(default=None, ge=1, le=50)
     overlay_hold_visible_count: int | None = Field(default=None, ge=1, le=50)
     overlay_scroll_speed: int | None = Field(default=None, ge=0, le=200)
-    overlay_theme: Literal["starlight", "glass", "cyber", "gold"] | None = None
+    overlay_theme: str | None = Field(default=None, max_length=64)
     overlay_opacity: int | None = Field(default=None, ge=30, le=100)
 
     @model_validator(mode="after")
@@ -106,6 +107,18 @@ class ActionBody(BaseModel):
             if self.expected_revision is None:
                 raise ValueError("此操作需要 expected_revision")
         return self
+
+
+class ThemeInstallBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    name: str = Field(min_length=1, max_length=24)
+    vars: dict[str, str]
+    base_theme: Literal["starlight", "glass", "cyber", "gold"] = "starlight"
+
+
+class ThemeDeleteBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    theme_id: str = Field(min_length=1, max_length=64)
 
 
 class SimulateBody(BaseModel):
@@ -495,6 +508,13 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Live Queue V1", lifespan=lifespan, docs_url=None, redoc_url=None,
               openapi_url=None)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+    allow_credentials=False,
+)
 
 
 @app.middleware("http")
@@ -538,6 +558,26 @@ async def health():
     return {"status": "ok", "service": "live-queue"}
 
 
+@app.get("/api/local/handshake")
+async def local_handshake(request: Request):
+    """仅本机程序可用的自动握手接口，供皮肤编辑器自动发现并连接排队机。"""
+    client = (request.client.host if request.client else "") or ""
+    if client not in ("127.0.0.1", "::1", "localhost"):
+        raise HTTPException(403, "仅允许本机握手")
+    if request.headers.get("origin") or request.headers.get("x-local-handshake") != "skin-editor":
+        raise HTTPException(403, "仅允许本机程序握手")
+    config = request.app.state.config
+    port = int(config.get("port", 8000))
+    return {
+        "ok": True,
+        "app": "hanpi-live-queue",
+        "version": 1,
+        "port": port,
+        "url": f"http://127.0.0.1:{port}",
+        "admin_token": str(config.get("admin_token") or ""),
+    }
+
+
 @app.get("/api/snapshot")
 async def snapshot(request: Request):
     role = token_role(request)
@@ -568,6 +608,33 @@ async def overlay_link(request: Request):
         "boot_url": boot_url,
         "persistent": persistent,
     }
+
+
+@app.get("/api/admin/themes", dependencies=[Depends(require_admin)])
+async def list_themes(request: Request):
+    return {"themes": await request.app.state.core.list_themes()}
+
+
+@app.post("/api/admin/themes/install", dependencies=[Depends(require_admin)])
+async def install_theme(body: ThemeInstallBody, request: Request):
+    result = await request.app.state.core.action({
+        "action": "install_theme",
+        "request_id": "theme-" + secrets.token_hex(12),
+        "theme_name": body.name,
+        "theme_vars": body.vars,
+        "theme_base": body.base_theme,
+    })
+    return result
+
+
+@app.post("/api/admin/themes/delete", dependencies=[Depends(require_admin)])
+async def delete_theme(body: ThemeDeleteBody, request: Request):
+    result = await request.app.state.core.action({
+        "action": "delete_theme",
+        "request_id": "theme-" + secrets.token_hex(12),
+        "theme_id": body.theme_id,
+    })
+    return result
 
 
 @app.post("/api/admin/actions", dependencies=[Depends(require_admin)])

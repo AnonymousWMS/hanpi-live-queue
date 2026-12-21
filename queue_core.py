@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import sqlite3
 import sys
 import time
@@ -25,6 +26,46 @@ MANUAL_GUARD_DURATION_MS = {
     2: 180 * 86400 * 1000,    # 提督：180 天
     3: 30 * 86400 * 1000,     # 舰长：30 天
 }
+BUILTIN_THEMES = ("starlight", "glass", "cyber", "gold")
+THEME_VAR_NAMES = frozenset({
+    "--panel-radius", "--panel-blur", "--panel-bg", "--panel-border", "--panel-shadow",
+    "--text-main", "--empty-color", "--divider",
+    "--announce-bg", "--announce-border", "--announce-text", "--announce-stroke", "--announce-shadow",
+    "--stats-accent", "--stats-pink",
+    "--serving-bg", "--serving-border", "--serving-glow", "--serving-label", "--serving-dot",
+    "--number-color", "--note-color", "--amount-color",
+    "--governor-bar", "--governor-badge-bg", "--governor-badge-fg",
+    "--admiral-bar", "--admiral-badge-bg", "--admiral-badge-fg",
+    "--captain-bar", "--captain-badge-bg", "--captain-badge-fg",
+    "--gift-bar", "--gift-badge-bg", "--gift-badge-fg",
+    "--free-badge-bg", "--free-badge-fg",
+    "--hold-title", "--hold-row-bg", "--hold-row-border",
+})
+_THEME_VALUE_RE = re.compile(r"^[A-Za-z0-9#%.,()\s\-+/]+$")
+
+
+def validate_theme_vars(vars_obj) -> dict:
+    """校验皮肤编辑器导出的白名单 CSS 变量，拒绝任意 CSS 注入。"""
+    if not isinstance(vars_obj, dict):
+        raise QueueError("theme_vars 必须为对象", 422)
+    if len(vars_obj) > 64:
+        raise QueueError("皮肤变量数量过多", 422)
+    cleaned = {}
+    for key, value in vars_obj.items():
+        if key not in THEME_VAR_NAMES:
+            raise QueueError(f"不支持的皮肤变量：{key}", 422)
+        if not isinstance(value, str) or not value.strip() or len(value) > 400:
+            raise QueueError(f"皮肤变量 {key} 的值无效", 422)
+        text = value.strip()
+        if not _THEME_VALUE_RE.match(text):
+            raise QueueError(f"皮肤变量 {key} 包含非法字符", 422)
+        low = text.lower()
+        if any(token in low for token in ("url(", "expression(", "@import", "javascript:", ";")):
+            raise QueueError(f"皮肤变量 {key} 包含不允许的写法", 422)
+        cleaned[key] = text
+    if not cleaned:
+        raise QueueError("皮肤至少需要一个有效变量", 422)
+    return cleaned
 
 class QueueError(Exception):
     def __init__(self, message: str, status: int = 409):
@@ -165,12 +206,23 @@ class QueueCore:
                     ("overlay_hold_visible_count", "INTEGER NOT NULL DEFAULT 4"),
                     ("overlay_scroll_speed", "INTEGER NOT NULL DEFAULT 24"),
                     ("overlay_theme", "TEXT NOT NULL DEFAULT 'starlight'"),
+                    ("overlay_custom_theme_id", "TEXT NOT NULL DEFAULT ''"),
                     ("overlay_opacity", "INTEGER NOT NULL DEFAULT 90"),
                     ("update_check_enabled", "INTEGER NOT NULL DEFAULT 1"),
                     ("ignored_update_version", "TEXT NOT NULL DEFAULT ''"),
                 ):
                     if name not in columns:
                         self.db.execute(f"ALTER TABLE app_state ADD COLUMN {name} {col_def}")
+                self.db.execute("""
+                    CREATE TABLE IF NOT EXISTS overlay_themes (
+                        id TEXT PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        base_theme TEXT NOT NULL DEFAULT 'starlight',
+                        vars_json TEXT NOT NULL DEFAULT '{}',
+                        created_at INTEGER NOT NULL DEFAULT 0,
+                        updated_at INTEGER NOT NULL DEFAULT 0
+                    )
+                """)
                 if "require_medal" not in columns:
                     old_req = self._state()["queue_requirement"]
                     if old_req == "medal":
@@ -1120,10 +1172,22 @@ class QueueCore:
                 values[name] = value
             theme = action.get("overlay_theme")
             if theme is None:
-                theme = state["overlay_theme"]
-            if theme not in ("starlight", "glass", "cyber", "gold"):
+                values["overlay_theme"] = state["overlay_theme"]
+                values["overlay_custom_theme_id"] = state["overlay_custom_theme_id"] or ""
+            elif theme in BUILTIN_THEMES:
+                values["overlay_theme"] = theme
+                values["overlay_custom_theme_id"] = ""
+            elif isinstance(theme, str) and theme.startswith("custom-"):
+                row = self.db.execute(
+                    "SELECT * FROM overlay_themes WHERE id=?", (theme,)
+                ).fetchone()
+                if not row:
+                    raise QueueError("overlay_theme 对应的自定义皮肤不存在", 422)
+                base = row["base_theme"] if row["base_theme"] in BUILTIN_THEMES else "starlight"
+                values["overlay_theme"] = base
+                values["overlay_custom_theme_id"] = theme
+            else:
                 raise QueueError("overlay_theme 必须是有效的主题名称", 422)
-            values["overlay_theme"] = theme
             scroll_mode = action.get("overlay_announcement_scroll")
             if scroll_mode is None:
                 scroll_mode = state["overlay_announcement_scroll"]
@@ -1146,7 +1210,7 @@ class QueueCore:
                     overlay_show_stats=?, overlay_show_badge=?, overlay_show_note_prefix=?,
                     overlay_ui_scale=?,
                     overlay_visible_count=?,overlay_hold_visible_count=?,overlay_scroll_speed=?,
-                    overlay_theme=?,overlay_opacity=? WHERE id=1""",
+                    overlay_theme=?,overlay_custom_theme_id=?,overlay_opacity=? WHERE id=1""",
                     (values["overlay_font_size"], values["overlay_name_font_size"],
                      values["overlay_badge_font_size"], values["overlay_stats_font_size"],
                      values["overlay_announcement_font_size"], values["overlay_announcement_scroll"],
@@ -1154,8 +1218,66 @@ class QueueCore:
                      values["overlay_show_note_prefix"], values["overlay_ui_scale"],
                      values["overlay_visible_count"],
                      values["overlay_hold_visible_count"], values["overlay_scroll_speed"],
-                     values["overlay_theme"], values["overlay_opacity"]))
+                     values["overlay_theme"], values["overlay_custom_theme_id"],
+                     values["overlay_opacity"]))
             return changed
+        if kind == "install_theme":
+            name = self._clean_text(action.get("theme_name") or "", 24)
+            if not name:
+                raise QueueError("皮肤名称不能为空", 422)
+            cleaned = validate_theme_vars(action.get("theme_vars"))
+            base_theme = action.get("theme_base") or "starlight"
+            if base_theme not in BUILTIN_THEMES:
+                raise QueueError("theme_base 必须是内置主题", 422)
+            vars_json = json.dumps(cleaned, ensure_ascii=False, sort_keys=True)
+            now = self._now_ms()
+            existing = self.db.execute(
+                "SELECT * FROM overlay_themes WHERE name=?", (name,)
+            ).fetchone()
+            if existing:
+                theme_id = existing["id"]
+                changed = (
+                    existing["base_theme"] != base_theme
+                    or existing["vars_json"] != vars_json
+                )
+                if changed:
+                    self.db.execute(
+                        "UPDATE overlay_themes SET base_theme=?, vars_json=?, updated_at=? WHERE id=?",
+                        (base_theme, vars_json, now, theme_id),
+                    )
+            else:
+                theme_id = "custom-" + uuid.uuid4().hex[:8]
+                self.db.execute(
+                    "INSERT INTO overlay_themes (id, name, base_theme, vars_json, created_at, updated_at) "
+                    "VALUES (?,?,?,?,?,?)",
+                    (theme_id, name, base_theme, vars_json, now, now),
+                )
+                changed = True
+            state = self._state()
+            if (state["overlay_custom_theme_id"] != theme_id
+                    or state["overlay_theme"] != base_theme):
+                self.db.execute(
+                    "UPDATE app_state SET overlay_theme=?, overlay_custom_theme_id=? WHERE id=1",
+                    (base_theme, theme_id),
+                )
+                changed = True
+            return changed
+        if kind == "delete_theme":
+            theme_id = action.get("theme_id") or ""
+            if not isinstance(theme_id, str) or not theme_id.startswith("custom-"):
+                raise QueueError("theme_id 无效", 422)
+            existing = self.db.execute(
+                "SELECT 1 FROM overlay_themes WHERE id=?", (theme_id,)
+            ).fetchone()
+            if not existing:
+                raise QueueError("皮肤不存在", 404)
+            self.db.execute("DELETE FROM overlay_themes WHERE id=?", (theme_id,))
+            state = self._state()
+            if state["overlay_custom_theme_id"] == theme_id:
+                self.db.execute(
+                    "UPDATE app_state SET overlay_theme='starlight', overlay_custom_theme_id='' WHERE id=1"
+                )
+            return True
         if kind in ("add", "set_payment"):
             try:
                 amount = yuan_to_milli(action.get("amount", "0"))
@@ -1434,7 +1556,8 @@ class QueueCore:
                 "overlay_announcement_scroll", "overlay_show_stats",
                 "overlay_show_badge", "overlay_show_note_prefix", "overlay_ui_scale",
                 "overlay_visible_count", "overlay_hold_visible_count",
-                "overlay_scroll_speed", "overlay_theme", "overlay_opacity")},
+                "overlay_scroll_speed", "overlay_theme", "overlay_custom_theme_id",
+                "overlay_opacity")},
         }
 
     def _remember_undo(self, action, before):
@@ -1685,6 +1808,23 @@ class QueueCore:
             self._undo_cache = None
             undo = None
             undo_problem = "撤销记录异常，已忽略"
+        custom_theme = None
+        custom_id = state["overlay_custom_theme_id"] or ""
+        if custom_id:
+            theme_row = self.db.execute(
+                "SELECT * FROM overlay_themes WHERE id=?", (custom_id,)
+            ).fetchone()
+            if theme_row:
+                try:
+                    theme_vars = json.loads(theme_row["vars_json"])
+                except (TypeError, ValueError):
+                    theme_vars = {}
+                if isinstance(theme_vars, dict):
+                    custom_theme = {
+                        "id": theme_row["id"],
+                        "name": theme_row["name"],
+                        "vars": theme_vars,
+                    }
         return {
             "instance_id": self.instance_id, "revision": state["revision"],
             "live_seq": self._live_seq,
@@ -1737,6 +1877,8 @@ class QueueCore:
                         "hold_visible_count": state["overlay_hold_visible_count"],
                         "scroll_speed": state["overlay_scroll_speed"],
                         "theme": state["overlay_theme"],
+                        "theme_id": custom_theme["id"] if custom_theme else state["overlay_theme"],
+                        "custom_theme": custom_theme,
                         "opacity": state["overlay_opacity"],
                         "main_limit": self.main_limit, "max_note_length": self.note_limit,
                         "min_gift_price": format_yuan(self._current_threshold(state))},
@@ -1813,8 +1955,41 @@ class QueueCore:
         )
 
     async def action(self, action: dict) -> dict:
+        admin_action = action["action"]
+        if admin_action in ("install_theme", "delete_theme"):
+            admin_action = None
         return await self._execute("admin", action["request_id"], lambda: self._apply_action(action),
-                                   admin_action=action["action"])
+                                   admin_action=admin_action)
+
+    @staticmethod
+    def _theme_payload(row) -> dict:
+        try:
+            vars_obj = json.loads(row["vars_json"])
+        except (TypeError, ValueError):
+            vars_obj = {}
+        if not isinstance(vars_obj, dict):
+            vars_obj = {}
+        colors = [
+            vars_obj.get("--stats-accent", "#93e5ff"),
+            vars_obj.get("--panel-border", "#fda4af"),
+            vars_obj.get("--text-main", "#fde68a"),
+        ]
+        return {
+            "id": row["id"],
+            "name": row["name"],
+            "base_theme": row["base_theme"],
+            "vars": vars_obj,
+            "colors": colors,
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
+
+    async def list_themes(self) -> list[dict]:
+        async with self._lock:
+            rows = self.db.execute(
+                "SELECT * FROM overlay_themes ORDER BY created_at, id"
+            ).fetchall()
+        return [self._theme_payload(row) for row in rows]
 
     async def snapshot(self) -> dict:
         async with self._lock:

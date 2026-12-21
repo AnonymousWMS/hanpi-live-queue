@@ -172,6 +172,8 @@
       border: 1.5px solid var(--panel-border);
       border-radius: var(--panel-radius);
       box-shadow: var(--panel-shadow);
+      backdrop-filter: blur(var(--panel-blur, 0px));
+      -webkit-backdrop-filter: blur(var(--panel-blur, 0px));
     }
     .overlay[data-theme="glass"] .panel {
       backdrop-filter: blur(10px);
@@ -346,7 +348,7 @@
 </head>
 <body>
   <div id="app" v-cloak>
-  <main class="overlay" :data-theme="s.display.theme || 'starlight'" :style="{ '--font-scale': s.display.font_size / 23, '--ui-scale': (s.display.ui_scale ?? 100) / 100, '--name-font-size': (s.display.name_font_size ?? s.display.font_size ?? 23) + 'px', '--badge-font-size': (s.display.badge_font_size ?? 14) + 'px', '--stats-font-size': (s.display.stats_font_size ?? 22) + 'px', '--announce-font-size': (s.display.announcement_font_size ?? 22) + 'px', '--panel-alpha': (s.display.opacity ?? 90) / 100 }">
+  <main class="overlay" :data-theme="s.display.theme || 'starlight'" :style="overlayStyle">
     <section v-if="s.announcement" class="panel announcement" aria-label="排队说明"
       v-announcement-scroll="{ text: s.announcement, mode: s.display.announcement_scroll || 'auto', font_size: s.display.announcement_font_size ?? 22 }">
       <div class="ticker-track" :style="{ '--duration': Math.max(24, s.announcement.length * .4) + 's' }">
@@ -557,8 +559,29 @@
       directives: { autoScroll, announcementScroll: autoAnnouncementScroll },
       setup() {
         const queue = LiveQueue.useQueue();
+        const overlayStyle = Vue.computed(() => {
+          const d = queue.snapshot.value.display || {};
+          const style = {
+            '--font-scale': d.font_size / 23,
+            '--ui-scale': (d.ui_scale ?? 100) / 100,
+            '--name-font-size': (d.name_font_size ?? d.font_size ?? 23) + 'px',
+            '--badge-font-size': (d.badge_font_size ?? 14) + 'px',
+            '--stats-font-size': (d.stats_font_size ?? 22) + 'px',
+            '--announce-font-size': (d.announcement_font_size ?? 22) + 'px',
+            '--panel-alpha': (d.opacity ?? 90) / 100,
+          };
+          const custom = d.custom_theme && d.custom_theme.vars;
+          if (custom && typeof custom === 'object') {
+            Object.keys(custom).forEach(key => {
+              if (key.startsWith('--') && key !== '--panel-alpha' && typeof custom[key] === 'string') {
+                style[key] = custom[key];
+              }
+            });
+          }
+          return style;
+        });
         return { s: queue.snapshot, connected: queue.connected,
-          ready: queue.ready, error: queue.error,
+          ready: queue.ready, error: queue.error, overlayStyle,
           tierName: LiveQueue.tierName, tierClass: LiveQueue.tierClass };
       }
     }).mount('#app');
