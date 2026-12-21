@@ -1,6 +1,6 @@
 # OBS 皮肤编辑器（skin-editor）
 
-> 作者：[AnonymousWMS](https://github.com/AnonymousWMS)
+> 请支持原作者：[一个憨批_]( https://github.com/Axcxz1*)
 
 独立的本地可视化皮肤编辑器，用于为 [hanpi-live-queue](https://github.com/AnonymousWMS/hanpi-live-queue) 的 OBS 展示页创建、调整、预览和安装皮肤。编辑器与排队机主项目解耦，皮肤列表直接保存在本地 `skins.json` 文件中。
 
