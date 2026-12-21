@@ -1,4 +1,4 @@
-/* 皮肤编辑器主逻辑：独立运行，不访问或修改 hanpi-live-queue */
+/* 皮肤编辑器主逻辑：衍生自 hanpi-live-queue 的展示页变量体系（原作者：B站UP 一个憨批_，MIT License） */
 (function () {
   "use strict";
 

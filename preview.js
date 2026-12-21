@@ -1,4 +1,4 @@
-/* 预览页渲染：使用模拟数据或真实快照，复刻 OBS 展示页 */
+/* 预览页渲染：使用模拟数据或真实快照，复刻 OBS 展示页（衍生自 hanpi-live-queue/static/overlay.html，原作者：B站UP 一个憨批_，MIT License） */
 (function () {
   "use strict";
 

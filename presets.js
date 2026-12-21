@@ -1,4 +1,4 @@
-/* 皮肤编辑器：字段定义与内置主题预设（独立于 hanpi-live-queue） */
+/* 皮肤编辑器：字段定义与内置主题预设（衍生自 hanpi-live-queue/static/overlay.html，原作者：B站UP 一个憨批_，MIT License） */
 (function () {
   "use strict";
 

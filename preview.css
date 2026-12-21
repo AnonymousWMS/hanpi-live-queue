@@ -1,4 +1,4 @@
-/* 预览页样式：复刻 hanpi-live-queue/static/overlay.html 的结构与 CSS 变量 */
+/* 预览页样式：复刻并衍生自 hanpi-live-queue/static/overlay.html 的结构与 CSS 变量（原作者：B站UP 一个憨批_，MIT License） */
 [v-cloak] { display: none; }
 .min-w-0 { min-width: 0; }
 html, body { margin: 0; background: transparent !important; }
