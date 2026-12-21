@@ -217,8 +217,3 @@ config.example.json / requirements.txt / requirements-dev.txt
 ## License
 
 本项目采用 [MIT License](LICENSE) 开源。欢迎提 Issue 与 PR（提交前请务必确认已清理个人 `config.json`、`queue.db` 与带令牌日志）。
-
-## 关于本分支
-
-本分支是个人非官方修改，基于原项目 MIT 许可证创建。  
-如原作者认为本分支中内容有任何不妥，还请通过Issue告知，我会配合调整或移除。
