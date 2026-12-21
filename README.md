@@ -56,4 +56,5 @@ Windows 可使用 `启动憨批排队机.vbs`，或双击 `进入后台.bat` 打
 - 本分支为 AI 辅助生成的二创版本，正式开播前请自行测试。
 - 版本更新检查仍指向上游仓库；上游新版本不包含本分支的自定义皮肤改动，升级前请备份或合并。
 - 问题与安全反馈请通过本仓库 [Issues](https://github.com/AnonymousWMS/hanpi-live-queue/issues) 联系维护者，请勿公开真实令牌或 `config.json`；若问题属于上游原版，也请反馈原作者。
-- 原项目版权归 B站UP 一个憨批_ 及上游贡献者所有，MIT License 与版权声明见 [LICENSE](LICENSE)。
+- 原项目版权归 B站UP 一个憨批_（[@Axcxz1](https://github.com/Axcxz1)）及上游贡献者所有，原仓库：[Axcxz1/hanpi-live-queue](https://github.com/Axcxz1/hanpi-live-queue)。MIT License 与版权声明见 [LICENSE](LICENSE)。
+- 本分支为个人非官方修改，原作者无需回应、背书或承担维护责任；如认为内容不妥，可通过 Issue 告知，我会配合调整或移除。
