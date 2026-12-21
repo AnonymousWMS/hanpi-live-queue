@@ -1,6 +1,6 @@
 # 憨批排队机 · 自定义皮肤分支（hanpi-live-queue-AnoWMS）
 
-这是基于 [hanpi-live-queue main 分支](https://github.com/AnonymousWMS/hanpi-live-queue/tree/main) 的副本分支。在保留原项目排队、OBS 展示、控制台等功能的基础上，新增了**自定义皮肤**、**皮肤 JSON 安装/删除**，以及与独立皮肤编辑器（`skin-editor` 分支）的**本机自动握手与自动同步**能力。
+这是基于 [hanpi-live-queue main 分支](https://github.com/AnonymousWMS/hanpi-live-queue/tree/main) 的副本分支。在保留原项目排队、OBS 展示、控制台等功能的基础上，新增了**自定义皮肤**、**皮肤 JSON 安装/删除**，以及与独立皮肤编辑器（`skin-editor` 分支）的**本机自动握手与自动同步**能力。（使用DeepSeek制作，AI大人神了有感觉吗）
 
 ![管理台 OBS 展示布局与皮肤区域](docs/screenshots/copy-admin.jpg)
 
